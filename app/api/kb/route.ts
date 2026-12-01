@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { isTopic, listEntries, validateEntry } from "@/lib/kb";
+import { getEntry, isTopic, listEntries, validateEntry } from "@/lib/kb";
 import { readTopicFile, writeTopicFile } from "@/lib/github";
 
 export const dynamic = "force-dynamic";
@@ -18,13 +18,18 @@ function keysMatch(provided: string | null, expected: string): boolean {
 export async function GET(req: NextRequest) {
   const topic = req.nextUrl.searchParams.get("topic");
   const q = req.nextUrl.searchParams.get("q");
+  const client = req.nextUrl.searchParams.get("client");
   if (topic && !isTopic(topic)) {
     return NextResponse.json(
       { error: "unknown topic" },
       { headers: NO_STORE, status: 400 },
     );
   }
-  const entries = listEntries(topic ?? undefined, q ?? undefined);
+  const entries = listEntries(
+    topic ?? undefined,
+    q ?? undefined,
+    client ?? undefined,
+  );
   return NextResponse.json({ entries }, { headers: NO_STORE });
 }
 
@@ -62,6 +67,13 @@ export async function POST(req: NextRequest) {
   if (!entry) {
     return NextResponse.json(
       { error: error ?? "invalid entry" },
+      { headers: NO_STORE, status: 400 },
+    );
+  }
+  const existing = getEntry(entry.id);
+  if (existing && existing.client !== entry.client) {
+    return NextResponse.json(
+      { error: `id already exists for client ${existing.client}` },
       { headers: NO_STORE, status: 400 },
     );
   }

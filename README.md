@@ -9,16 +9,17 @@ Base URL: the Vercel deployment URL of this project (expected form `https://pr-a
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | GET | `/api/health` | none | Returns `{"ok": true}`. Proves the API is up. |
-| GET | `/api/kb` | none | List all entries as `{ "entries": [ ... ] }`. Optional `?topic=<topic>` (services, packages, pricing-rules, custom-builds, process, faqs) and `?q=<keywords>` (keyword search). |
-| GET | `/api/kb/:id` | none | One entry by id, for example `service-brand-design`. A missing entry returns 404 with `{"status": "not_ready"}`. |
-| POST | `/api/kb` | `X-KB-Key` header | Create or update one entry (upsert by id). Body: `{ "id", "topic", "keywords": [], "title", "answer", "source" }`. Returns the stored entry plus `commit_sha`. |
-| DELETE | `/api/kb/:id` | `X-KB-Key` header | Remove one entry. Returns `{ "deleted": "<id>", "commit_sha": "..." }`. |
+| GET | `/api/kb` | none | List all entries as `{ "entries": [ ... ] }`. Optional `?topic=<topic>` (services, packages, pricing-rules, custom-builds, process, faqs), `?q=<keywords>` (keyword search), and `?client=<slug>` (only that client's entries; an unknown client returns an empty list). Without `?client=`, all entries are returned. |
+| GET | `/api/kb/:id` | none | One entry by id, for example `service-brand-design`. Optional `?client=<slug>` to match only that client's entry. A missing entry returns 404 with `{"status": "not_ready"}`. |
+| POST | `/api/kb` | `X-KB-Key` header | Create or update one entry (upsert by id). Body: `{ "id", "client", "topic", "keywords": [], "title", "answer", "source" }`. `client` is required, a lowercase slug. An id that already exists under a different client is rejected with 400. Returns the stored entry plus `commit_sha`. |
+| DELETE | `/api/kb/:id` | `X-KB-Key` header | Remove one entry. Optional `?client=<slug>` to delete only that client's entry; without it, an id held by more than one client returns 400 asking for `?client=`. Returns `{ "deleted": "<id>", "commit_sha": "..." }`. |
 
 ## Entry shape
 
 ```json
 {
   "id": "service-brand-design",
+  "client": "pr-axis-dev",
   "topic": "services",
   "keywords": ["logo", "brand", "brand design"],
   "title": "Brand Design",
@@ -29,6 +30,10 @@ Base URL: the Vercel deployment URL of this project (expected form `https://pr-a
 ```
 
 The `source` field names the spec the entry traces to. Every entry must trace to the services draft, the landing page spec, or the Ask Marcus spec. Nothing is invented.
+
+## Clients
+
+One API holds every knowledge base. Each entry carries a `client` slug (lowercase, same rule as `id`). The startup's own entries use `pr-axis-dev`. Reads filter with `?client=<slug>`; a client with no entries yet returns an empty list. Entry ids are unique across all clients: a write with an id that already exists under a different client is rejected with 400. n8n passes the client derived from the Page a message arrived on, so each client's chatbot answers only from that client's entries. A read with no `?client=` returns all entries, which keeps the Ask Marcus chatbot working as before.
 
 ## Storage
 
@@ -53,7 +58,7 @@ Seeded 27 Nov 2026 from the pr-axis dev specs: 13 services and 6 packages with r
 
 - 401 `{"error": "unauthorized"}`: the `X-KB-Key` header is missing or wrong.
 - 404 `{"status": "not_ready"}`: the entry does not exist. This is the waiting state, not an error to retry.
-- 400 `{"error": "..."}`: bad topic, bad id, or a missing field in the POST body.
+- 400 `{"error": "..."}`: bad topic, bad id, bad client, an id that already exists under a different client, an ambiguous id on DELETE without `?client=`, or a missing field in the POST body.
 - 502: the GitHub API call failed (read or write).
 - 503 `{"error": "kb write is not configured"}`: `KB_API_KEY` or `GH_KB_WRITE_TOKEN` is not set in the Vercel project.
 

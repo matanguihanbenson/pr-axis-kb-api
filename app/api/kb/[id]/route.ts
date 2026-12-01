@@ -16,11 +16,12 @@ function keysMatch(provided: string | null, expected: string): boolean {
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const entry = getEntry(id);
+  const client = req.nextUrl.searchParams.get("client") ?? undefined;
+  const entry = getEntry(id, client);
   if (!entry) {
     return NextResponse.json(
       { status: "not_ready" },
@@ -55,7 +56,20 @@ export async function DELETE(
     );
   }
   const { id } = await params;
-  const entry = getEntry(id);
+  const client = req.nextUrl.searchParams.get("client") ?? undefined;
+  let entry;
+  if (client) {
+    entry = getEntry(id, client);
+  } else {
+    const matches = listEntries().filter((e) => e.id === id);
+    if (matches.length > 1) {
+      return NextResponse.json(
+        { error: "ambiguous id, pass ?client=" },
+        { headers: NO_STORE, status: 400 },
+      );
+    }
+    entry = matches[0];
+  }
   if (!entry) {
     return NextResponse.json(
       { status: "not_ready" },
