@@ -11,7 +11,7 @@ export default function Home() {
           <a href="/api/health">GET /api/health</a>
         </li>
         <li>
-          <a href="/api/kb">GET /api/kb</a> (optional ?topic= and ?q=)
+          <a href="/api/kb">GET /api/kb</a> (optional ?topic=, ?q=, and ?client=)
         </li>
         <li>GET /api/kb/:id</li>
         <li>POST /api/kb (X-KB-Key header)</li>

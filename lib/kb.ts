@@ -7,6 +7,7 @@ import faqsData from "../data/kb/faqs.json";
 
 export interface KbEntry {
   id: string;
+  client: string;
   topic: string;
   keywords: string[];
   title: string;
@@ -30,6 +31,12 @@ export function isTopic(value: string): value is Topic {
   return (TOPICS as readonly string[]).includes(value);
 }
 
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export function isSlug(value: string): boolean {
+  return SLUG.test(value);
+}
+
 const DATA: Record<Topic, KbEntry[]> = {
   services: servicesData.entries as KbEntry[],
   packages: packagesData.entries as KbEntry[],
@@ -39,12 +46,19 @@ const DATA: Record<Topic, KbEntry[]> = {
   faqs: faqsData.entries as KbEntry[],
 };
 
-export function listEntries(topic?: string, q?: string): KbEntry[] {
+export function listEntries(
+  topic?: string,
+  q?: string,
+  client?: string,
+): KbEntry[] {
   let entries: KbEntry[];
   if (topic) {
     entries = [...DATA[topic as Topic]];
   } else {
     entries = TOPICS.flatMap((t) => DATA[t]);
+  }
+  if (client) {
+    entries = entries.filter((e) => e.client === client);
   }
   if (q) {
     const needle = q.toLowerCase();
@@ -58,8 +72,10 @@ export function listEntries(topic?: string, q?: string): KbEntry[] {
   return entries;
 }
 
-export function getEntry(id: string): KbEntry | undefined {
-  return TOPICS.flatMap((t) => DATA[t]).find((e) => e.id === id);
+export function getEntry(id: string, client?: string): KbEntry | undefined {
+  return TOPICS.flatMap((t) => DATA[t]).find(
+    (e) => e.id === id && (!client || e.client === client),
+  );
 }
 
 export function validateEntry(body: unknown): {
@@ -70,9 +86,14 @@ export function validateEntry(body: unknown): {
     return { error: "body must be a JSON object" };
   }
   const b = body as Record<string, unknown>;
-  if (typeof b.id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(b.id)) {
+  if (typeof b.id !== "string" || !SLUG.test(b.id)) {
     return {
       error: "id must be a lowercase slug, for example service-brand-design",
+    };
+  }
+  if (typeof b.client !== "string" || !SLUG.test(b.client)) {
+    return {
+      error: "client must be a lowercase slug, for example pr-axis-dev",
     };
   }
   if (typeof b.topic !== "string" || !isTopic(b.topic)) {
@@ -93,6 +114,7 @@ export function validateEntry(body: unknown): {
   return {
     entry: {
       id: b.id as string,
+      client: b.client as string,
       topic: b.topic as string,
       keywords: b.keywords as string[],
       title: (b.title as string).trim(),
